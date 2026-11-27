@@ -1,0 +1,2227 @@
+<!DOCTYPE html>
+<html lang="ko" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>타자왕 - 실시간 랭킹</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    colors: {
+                        brand: {
+                            50: '#eff6ff',
+                            100: '#dbeafe',
+                            500: '#3b82f6',
+                            600: '#2563eb',
+                            700: '#1d4ed8',
+                            900: '#1e3a8a'
+                        }
+                    },
+                    fontFamily: {
+                        sans: ['Noto Sans KR', 'sans-serif'],
+                        serif: ['Nanum Myeongjo', 'serif'],
+                        mono: ['JetBrains Mono', 'monospace']
+                    }
+                }
+            },
+            plugins: [
+                function ({ addVariant }) {
+                    addVariant('light', '.light &');
+                }
+            ]
+        };
+    </script>
+    <!-- FontAwesome Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <!-- Google Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700;800&family=Nanum+Myeongjo:wght@400;700&family=Noto+Sans+KR:wght@300;400;500;700;900&display=swap" rel="stylesheet">
+    <style>
+        * { transition: background-color 0.15s ease, border-color 0.15s ease; }
+
+        ::-webkit-scrollbar { width: 5px; height: 5px; }
+        ::-webkit-scrollbar-track { background: transparent; }
+        ::-webkit-scrollbar-thumb { background: #334155; border-radius: 3px; }
+
+        .simple-card {
+            background-color: rgba(15, 23, 42, 0.78);
+            border: 1px solid rgba(71, 85, 105, 0.55);
+            box-shadow: 0 20px 45px -15px rgba(2, 6, 23, 0.75), inset 0 1px 0 0 rgba(255, 255, 255, 0.08);
+            backdrop-filter: blur(14px);
+        }
+        .light .simple-card {
+            background-color: rgba(255, 255, 255, 0.92);
+            border: 1px solid rgba(203, 213, 225, 0.85);
+            box-shadow: 0 20px 40px -15px rgba(15, 23, 42, 0.08), inset 0 1px 0 0 rgba(255, 255, 255, 0.9);
+        }
+
+        /* Subtle Ambient Arena Grid & Glow */
+        .arena-bg {
+            background-image:
+                radial-gradient(circle at 18% 12%, rgba(59, 130, 246, 0.14), transparent 36%),
+                radial-gradient(circle at 84% 18%, rgba(245, 158, 11, 0.11), transparent 34%),
+                radial-gradient(circle at 50% 90%, rgba(99, 102, 241, 0.12), transparent 45%),
+                linear-gradient(to right, rgba(148, 163, 184, 0.04) 1px, transparent 1px),
+                linear-gradient(to bottom, rgba(148, 163, 184, 0.04) 1px, transparent 1px);
+            background-size: 100% 100%, 100% 100%, 100% 100%, 36px 36px, 36px 36px;
+        }
+        .light .arena-bg {
+            background-image:
+                radial-gradient(circle at 18% 12%, rgba(59, 130, 246, 0.08), transparent 38%),
+                radial-gradient(circle at 84% 18%, rgba(245, 158, 11, 0.08), transparent 36%),
+                linear-gradient(to right, rgba(15, 23, 42, 0.03) 1px, transparent 1px),
+                linear-gradient(to bottom, rgba(15, 23, 42, 0.03) 1px, transparent 1px);
+            background-size: 100% 100%, 100% 100%, 36px 36px, 36px 36px;
+        }
+
+        .animate-fade-in {
+            animation: fadeIn 0.22s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+        }
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(6px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        /* Arcade Typing FX Animations */
+        @keyframes microShake {
+            0%, 100% { transform: translate(0, 0) rotate(0deg); }
+            25% { transform: translate(-2px, 2px) rotate(-0.35deg); }
+            50% { transform: translate(2px, -2px) rotate(0.35deg); }
+            75% { transform: translate(-1px, -1px) rotate(-0.2deg); }
+        }
+        .animate-micro-shake {
+            animation: microShake 0.14s ease-out;
+        }
+
+        @keyframes errorShake {
+            0%, 100% { transform: translateX(0); }
+            20% { transform: translateX(-8px) rotate(-0.8deg); }
+            40% { transform: translateX(8px) rotate(0.8deg); }
+            60% { transform: translateX(-5px); }
+            80% { transform: translateX(5px); }
+        }
+        .animate-error-shake {
+            animation: errorShake 0.25s ease-in-out;
+            border-color: #f43f5e !important;
+            box-shadow: 0 0 25px rgba(244, 63, 94, 0.6) !important;
+        }
+
+        @keyframes cardSlam {
+            0% { transform: scale(1.025); box-shadow: 0 0 42px rgba(59, 130, 246, 0.85); }
+            50% { transform: scale(0.988); }
+            100% { transform: scale(1); }
+        }
+        .animate-card-slam {
+            animation: cardSlam 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+        }
+
+        @keyframes feverGlow {
+            0% { border-color: #3b82f6; box-shadow: 0 0 22px rgba(59, 130, 246, 0.45), inset 0 0 12px rgba(59, 130, 246, 0.15); }
+            33% { border-color: #ec4899; box-shadow: 0 0 28px rgba(236, 72, 153, 0.55), inset 0 0 15px rgba(236, 72, 153, 0.2); }
+            66% { border-color: #f59e0b; box-shadow: 0 0 28px rgba(245, 158, 11, 0.55), inset 0 0 15px rgba(245, 158, 11, 0.2); }
+            100% { border-color: #10b981; box-shadow: 0 0 24px rgba(16, 185, 129, 0.5), inset 0 0 12px rgba(16, 185, 129, 0.15); }
+        }
+        .fever-mode-active {
+            animation: feverGlow 1.2s linear infinite alternate;
+            border-width: 2px !important;
+        }
+
+        @keyframes overdrivePulse {
+            0% { border-color: #f43f5e; box-shadow: 0 0 34px rgba(244, 63, 94, 0.7), inset 0 0 22px rgba(251, 191, 36, 0.25); }
+            50% { border-color: #fbbf24; box-shadow: 0 0 44px rgba(251, 191, 36, 0.8), inset 0 0 26px rgba(56, 189, 248, 0.3); }
+            100% { border-color: #38bdf8; box-shadow: 0 0 36px rgba(56, 189, 248, 0.75), inset 0 0 22px rgba(236, 72, 153, 0.25); }
+        }
+        .overdrive-mode-active {
+            animation: overdrivePulse 0.75s linear infinite alternate;
+            border-width: 2px !important;
+        }
+
+        @keyframes comboPop {
+            0% { transform: scale(1.45) rotate(-4deg); }
+            60% { transform: scale(0.95) rotate(1deg); }
+            100% { transform: scale(1) rotate(-2deg); }
+        }
+        .animate-combo-pop {
+            animation: comboPop 0.2s cubic-bezier(0.175, 0.885, 0.32, 1.275) forwards;
+        }
+
+        @keyframes laserSweep {
+            0% { left: -30%; opacity: 1; }
+            100% { left: 130%; opacity: 0; }
+        }
+        .laser-beam {
+            position: absolute;
+            top: 0;
+            bottom: 0;
+            width: 30%;
+            background: linear-gradient(90deg, transparent, rgba(96, 165, 250, 0.6), rgba(251, 191, 36, 0.85), transparent);
+            transform: skewX(-20deg);
+            pointer-events: none;
+            animation: laserSweep 0.42s ease-out forwards;
+        }
+
+        @keyframes cursorBlink {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.25; }
+        }
+        .caret-pulse {
+            animation: cursorBlink 0.9s infinite;
+        }
+
+        @keyframes charPop {
+            0% { transform: scale(1.45) translateY(-3px); text-shadow: 0 0 14px #38bdf8, 0 0 24px #fbbf24; color: #ffffff; }
+            60% { transform: scale(0.94); }
+            100% { transform: scale(1) translateY(0); }
+        }
+        .animate-char-pop {
+            display: inline-block;
+            animation: charPop 0.22s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+        }
+
+        @keyframes gaugeShimmer {
+            0% { background-position: 0% 50%; }
+            100% { background-position: 200% 50%; }
+        }
+        .fever-gauge-fill {
+            background-size: 200% 200%;
+            animation: gaugeShimmer 1.4s linear infinite;
+        }
+    </style>
+</head>
+<body class="bg-slate-950 text-slate-100 min-h-screen flex flex-col font-sans light:bg-slate-50 light:text-slate-800 overflow-x-hidden arena-bg" id="bodyApp">
+
+    <!-- Full-screen Arcade Particle & Shockwave Canvas -->
+    <canvas id="fxCanvas" class="fixed inset-0 pointer-events-none z-50"></canvas>
+
+    <!-- Header Navigation -->
+    <header class="border-b border-slate-800/80 light:border-slate-200/80 bg-slate-950/75 light:bg-white/80 backdrop-blur-md sticky top-0 z-40 px-4 py-3">
+        <div class="max-w-7xl mx-auto flex items-center justify-between gap-4">
+            <!-- Brand Logo -->
+            <div class="flex items-center space-x-3 cursor-pointer group" onclick="goToStartScreen()">
+                <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-amber-400 via-amber-500 to-orange-500 flex items-center justify-center text-slate-950 text-sm font-black shadow-lg shadow-amber-500/25 group-hover:scale-105 transition-transform">
+                    <i class="fa-solid fa-crown"></i>
+                </div>
+                <div class="flex items-center gap-2">
+                    <h1 class="text-lg font-black bg-gradient-to-r from-white via-slate-100 to-amber-300 light:from-slate-900 light:via-slate-800 light:to-amber-600 bg-clip-text text-transparent tracking-tight">
+                        타자왕
+                    </h1>
+                    <span class="hidden sm:inline-block text-[10px] font-mono font-bold px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-400 light:text-amber-600 border border-amber-500/30">
+                        LIVE ARENA
+                    </span>
+                </div>
+            </div>
+
+            <!-- Current Player Status Tag -->
+            <div id="headerUserInfo" class="hidden items-center gap-2 px-3.5 py-1.5 rounded-full bg-slate-900/90 light:bg-slate-100 border border-blue-500/30 text-xs shadow-sm">
+                <i class="fa-solid fa-user-graduate text-blue-400"></i>
+                <span id="headerStudentId" class="font-mono font-bold text-blue-400">20310</span>
+                <span class="text-slate-600 light:text-slate-300">|</span>
+                <span id="headerNickname" class="font-semibold text-slate-200 light:text-slate-700">홍길동</span>
+            </div>
+
+            <!-- View Switcher Tabs & Global Controls -->
+            <div class="flex items-center space-x-2">
+                <div class="flex items-center p-1 rounded-xl bg-slate-900/95 light:bg-slate-200/90 border border-slate-700/70 light:border-slate-300 shadow-inner">
+                    <button id="navGameBtn" onclick="switchMainTab('game')" class="px-3 py-1.5 rounded-lg bg-blue-600 text-white text-xs font-bold flex items-center gap-1.5 shadow-sm transition">
+                        <i class="fa-solid fa-keyboard"></i>
+                        <span>타자왕 도전</span>
+                    </button>
+                    <button id="navRankBtn" onclick="switchMainTab('rank')" class="px-3 py-1.5 rounded-lg text-slate-300 light:text-slate-700 hover:text-white light:hover:text-slate-900 text-xs font-bold flex items-center gap-1.5 transition">
+                        <i class="fa-solid fa-trophy text-amber-400"></i>
+                        <span>실시간 랭킹</span>
+                        <span id="navRankCountBadge" class="text-[10px] font-mono px-1.5 py-0.2 rounded-full bg-amber-500/20 text-amber-300 light:text-amber-700">0</span>
+                    </button>
+                </div>
+
+                <button id="soundBtn" onclick="toggleSound()" class="px-3 py-1.5 rounded-xl bg-slate-900/90 light:bg-slate-100 border border-slate-700/70 light:border-slate-300 text-slate-300 light:text-slate-700 hover:border-blue-500/50 hover:text-white light:hover:text-slate-900 text-xs font-medium flex items-center gap-1.5 shadow-sm">
+                    <i id="soundIcon" class="fa-solid fa-volume-high text-blue-400"></i>
+                    <span class="hidden sm:inline">소리</span>
+                </button>
+                <button onclick="toggleTheme()" class="px-3 py-1.5 rounded-xl bg-slate-900/90 light:bg-slate-100 border border-slate-700/70 light:border-slate-300 text-slate-300 light:text-slate-700 hover:border-amber-500/50 hover:text-white light:hover:text-slate-900 text-xs shadow-sm">
+                    <i class="fa-solid fa-moon dark:hidden"></i>
+                    <i class="fa-solid fa-sun hidden dark:inline text-amber-400"></i>
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- Main Content Area (Separated Game View & Leaderboard View) -->
+    <div id="mainContentContainer" class="max-w-5xl mx-auto w-full px-4 py-6 sm:py-9 flex-grow flex flex-col justify-center">
+
+        <!-- VIEW 1: GAME WORKSPACE -->
+        <main id="mainGameView" class="w-full flex flex-col justify-center">
+
+            <!-- ========================================== -->
+            <!-- SCREEN 1: START SCREEN (Student ID & Name) -->
+            <!-- ========================================== -->
+            <section id="screenStart" class="animate-fade-in w-full max-w-md mx-auto">
+                    <div class="simple-card rounded-3xl p-7 sm:p-9 text-center space-y-6 relative overflow-hidden">
+                        <!-- Top Decorative Gradient Accent -->
+                        <div class="absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-blue-500 via-amber-400 to-indigo-500"></div>
+
+                        <div>
+                            <div class="w-16 h-16 rounded-2xl bg-gradient-to-br from-amber-400/25 via-amber-500/15 to-orange-500/20 border border-amber-400/40 text-amber-400 flex items-center justify-center text-2xl mx-auto mb-4 shadow-lg shadow-amber-500/15">
+                                <i class="fa-solid fa-crown"></i>
+                            </div>
+                            <span class="inline-block text-[11px] font-bold tracking-wider uppercase px-2.5 py-0.5 rounded-full bg-blue-500/15 text-blue-400 border border-blue-500/25 mb-2">
+                                TYPING CHAMPIONSHIP
+                            </span>
+                            <h2 class="text-2xl font-black text-white light:text-slate-900 tracking-tight">타자왕 도전자 등록</h2>
+                            <p class="text-xs text-slate-400 light:text-slate-500 mt-1.5">학번과 닉네임을 입력하고 실시간 랭킹에 도전하세요!</p>
+                        </div>
+
+                        <form onsubmit="handleStartFormSubmit(event)" class="space-y-4 text-left">
+                            <!-- Student ID Input -->
+                            <div>
+                                <label for="studentIdInput" class="block text-xs font-bold text-slate-300 light:text-slate-700 mb-1.5">
+                                    학번 <span class="text-rose-400">*</span>
+                                </label>
+                                <div class="relative">
+                                    <span class="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-500 text-xs">
+                                        <i class="fa-solid fa-id-card"></i>
+                                    </span>
+                                    <input type="text" id="studentIdInput" maxlength="5" inputmode="numeric" placeholder="예: 20310" required
+                                        class="w-full pl-9 pr-3.5 py-3 rounded-xl bg-slate-950/75 light:bg-slate-100 border border-slate-700/90 light:border-slate-300 text-slate-100 light:text-slate-900 font-mono text-sm focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/25">
+                                </div>
+                                <p class="text-[11px] text-slate-400 light:text-slate-500 mt-1.5 flex items-center gap-1.5">
+                                    <i class="fa-solid fa-circle-info text-blue-400/80 text-[10px]"></i>
+                                    <span>예시: 2학년 3반 10번 → <strong class="text-blue-400 font-mono">20310</strong></span>
+                                </p>
+                            </div>
+
+                            <!-- Nickname Input -->
+                            <div>
+                                <label for="nicknameInput" class="block text-xs font-bold text-slate-300 light:text-slate-700 mb-1.5">
+                                    닉네임 <span class="text-rose-400">*</span>
+                                </label>
+                                <div class="relative">
+                                    <span class="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-500 text-xs">
+                                        <i class="fa-solid fa-user-pen"></i>
+                                    </span>
+                                    <input type="text" id="nicknameInput" maxlength="12" placeholder="이름 또는 닉네임 입력" required
+                                        class="w-full pl-9 pr-3.5 py-3 rounded-xl bg-slate-950/75 light:bg-slate-100 border border-slate-700/90 light:border-slate-300 text-slate-100 light:text-slate-900 text-sm focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/25">
+                                </div>
+                            </div>
+
+                            <!-- Inline Validation Message Box -->
+                            <div id="startFormError" class="hidden px-3.5 py-2.5 rounded-xl bg-rose-500/15 border border-rose-500/40 text-rose-300 light:text-rose-600 text-xs flex items-center gap-2">
+                                <i class="fa-solid fa-circle-exclamation"></i>
+                                <span id="startFormErrorText">학번과 닉네임을 올바르게 입력해주세요.</span>
+                            </div>
+
+                            <!-- Play Button -->
+                    <button type="submit" class="w-full py-3.5 rounded-xl bg-gradient-to-r from-blue-600 via-blue-500 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white font-bold text-sm shadow-lg shadow-blue-600/30 flex items-center justify-center gap-2 transition-all active:scale-[0.99] mt-2">
+                        <span>플레이 (글 선택)</span>
+                        <i class="fa-solid fa-arrow-right text-xs"></i>
+                    </button>
+                </form>
+
+                <!-- Quick Link to Ranking Screen -->
+                <div class="pt-3 border-t border-slate-800/70 light:border-slate-200 flex items-center justify-between text-xs">
+                    <span class="text-slate-400">현재 등록된 순위가 궁금하다면?</span>
+                    <button type="button" onclick="switchMainTab('rank')" class="text-amber-400 hover:text-amber-300 font-bold flex items-center gap-1">
+                        <i class="fa-solid fa-trophy text-[11px]"></i>
+                        <span>랭킹 보드 보기</span>
+                    </button>
+                </div>
+
+            </div>
+        </section>
+
+        <!-- ========================================== -->
+        <!-- SCREEN 2: ARTICLE SELECTION SCREEN         -->
+        <!-- ========================================== -->
+        <section id="screenSelect" class="animate-fade-in hidden flex-col gap-4 max-w-4xl mx-auto w-full">
+
+            <div class="flex items-center justify-between border-b border-slate-800 light:border-slate-200 pb-3">
+                <div>
+                    <h2 class="text-lg font-bold text-slate-100 light:text-slate-900 flex items-center gap-2">
+                        <i class="fa-solid fa-book-open text-blue-400"></i> 도전할 글 선택
+                    </h2>
+                    <p class="text-xs text-slate-400 light:text-slate-500">부스 대결에 사용할 글을 선택하세요.</p>
+                </div>
+                <button type="button" onclick="goToStartScreen()" class="px-3 py-1.5 rounded-lg bg-slate-800 light:bg-slate-200 hover:bg-slate-700 text-slate-300 light:text-slate-700 text-xs flex items-center gap-1.5">
+                    <i class="fa-solid fa-arrow-left"></i> 학번 재입력
+                </button>
+            </div>
+
+            <!-- Preset Cards -->
+            <div id="articleCardsGrid" class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                <!-- Dynamic Article Cards -->
+            </div>
+
+        </section>
+
+        <!-- ========================================== -->
+        <!-- SCREEN 3: SIMPLE TYPING PRACTICE           -->
+        <!-- ========================================== -->
+        <section id="screenTyping" class="animate-fade-in hidden flex-col gap-4 max-w-4xl mx-auto w-full">
+
+                    <!-- Top Realtime Metrics Bar -->
+                    <div class="simple-card rounded-2xl p-4 grid grid-cols-3 sm:grid-cols-5 gap-3 text-center border-b-2 border-b-blue-500">
+                        <!-- 1. CPM -->
+                        <div class="bg-slate-950/45 light:bg-slate-100/80 rounded-xl py-2 px-1 border border-slate-800/60 light:border-slate-200/80">
+                            <span class="text-[11px] font-semibold text-slate-400 block">현재 타수</span>
+                            <span id="statCurrentCPM" class="text-xl font-black text-blue-400 font-mono">0</span>
+                            <span class="text-[10px] text-slate-500">타/분</span>
+                        </div>
+                        <!-- 2. Accuracy -->
+                        <div class="bg-slate-950/45 light:bg-slate-100/80 rounded-xl py-2 px-1 border border-slate-800/60 light:border-slate-200/80">
+                            <span class="text-[11px] font-semibold text-slate-400 block">정확도</span>
+                            <span id="statAccuracy" class="text-xl font-black text-emerald-400 font-mono">100</span>
+                            <span class="text-[10px] text-slate-500">%</span>
+                        </div>
+                        <!-- 3. Dynamic Calculated Score -->
+                        <div class="bg-slate-950/45 light:bg-slate-100/80 rounded-xl py-2 px-1 border border-amber-500/25">
+                            <span class="text-[11px] font-semibold text-slate-400 block">실시간 점수</span>
+                            <span id="statScore" class="text-xl font-black text-amber-400 font-mono">0</span>
+                            <span class="text-[10px] text-slate-500">점</span>
+                        </div>
+                        <!-- 4. Progress -->
+                        <div class="bg-slate-950/45 light:bg-slate-100/80 rounded-xl py-2 px-1 border border-slate-800/60 light:border-slate-200/80">
+                            <span class="text-[11px] font-semibold text-slate-400 block">진행률</span>
+                            <span id="statProgress" class="text-xl font-black text-purple-400 font-mono">0</span>
+                            <span class="text-[10px] text-slate-500"><span id="statLineNum">0</span>/<span id="statTotalLines">0</span>줄</span>
+                        </div>
+                        <!-- 5. Time -->
+                        <div class="col-span-2 sm:col-span-1 bg-slate-950/45 light:bg-slate-100/80 rounded-xl py-2 px-1 border border-slate-800/60 light:border-slate-200/80">
+                            <span class="text-[11px] font-semibold text-slate-400 block">경과 시간</span>
+                            <span id="statTime" class="text-xl font-black text-cyan-400 font-mono">00:00</span>
+                        </div>
+                    </div>
+
+                    <!-- Header Title & Controls -->
+                    <div class="flex items-center justify-between px-1">
+                        <div>
+                            <h3 id="articleTitle" class="text-base font-bold text-slate-100 light:text-slate-900">애국가 (1~2절)</h3>
+                            <p id="articleAuthor" class="text-xs text-slate-400">대한민국 국가</p>
+                        </div>
+                        <div class="flex items-center gap-2">
+                            <button onclick="goToSelectScreen()" class="px-2.5 py-1 rounded-lg bg-slate-800 light:bg-slate-200 hover:bg-slate-700 text-xs text-slate-300 light:text-slate-700">
+                                글 목록
+                            </button>
+                            <button onclick="resetPractice()" class="px-2.5 py-1 rounded-lg bg-slate-800 light:bg-slate-200 hover:bg-slate-700 text-xs text-slate-300 light:text-slate-700">
+                                다시 도전
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Main Typing Box -->
+                    <div id="typingCard" class="simple-card rounded-2xl p-5 sm:p-6 flex flex-col gap-4 shadow-xl relative overflow-hidden">
+
+                        <!-- Dynamic Fever Aurora Backdrop -->
+                        <div id="cardAuroraGlow" class="pointer-events-none absolute -inset-10 opacity-0 transition-opacity duration-300 bg-[radial-gradient(circle_at_50%_0%,rgba(56,189,248,0.22),rgba(236,72,153,0.14),transparent_70%)]"></div>
+
+                        <!-- Arcade Combo & Fever HUD -->
+                        <div class="flex flex-col gap-2 relative z-10">
+                            <div class="flex items-center justify-between min-h-[2.2rem]">
+                                <div id="feverBanner" class="hidden items-center gap-1.5 px-3 py-1 rounded-full bg-gradient-to-r from-amber-500 via-pink-500 to-blue-500 text-white text-xs font-black tracking-wider shadow-lg animate-pulse">
+                                    <i class="fa-solid fa-fire-flame-curved"></i>
+                                    <span id="feverLabel">FEVER TIME x1.5!!</span>
+                                </div>
+                                <div id="idleHintBadge" class="text-[11px] text-slate-400 flex items-center gap-1.5">
+                                    <i class="fa-solid fa-bolt text-amber-400"></i>
+                                    <span>10콤보 FEVER · 20콤보 SUPER · 35콤보 OVERDRIVE!</span>
+                                </div>
+
+                                <!-- Live Combo Counter Badge -->
+                                <div id="comboHud" class="hidden items-baseline gap-1.5 px-3.5 py-1 rounded-xl bg-slate-900/90 border border-blue-500/50 shadow-lg transform -rotate-2">
+                                    <span id="comboCountNum" class="text-2xl font-black font-mono bg-gradient-to-r from-cyan-400 via-blue-400 to-amber-400 bg-clip-text text-transparent">0</span>
+                                    <span class="text-xs font-black tracking-widest text-amber-400">COMBO!</span>
+                                </div>
+                            </div>
+
+                            <!-- Plasma Fever Energy Bar -->
+                            <div class="w-full h-1.5 rounded-full bg-slate-800/90 light:bg-slate-200 overflow-hidden p-[1px]">
+                                <div id="feverGaugeBar" class="h-full w-0 rounded-full bg-gradient-to-r from-cyan-400 via-blue-500 to-amber-400 fever-gauge-fill transition-all duration-150 shadow-[0_0_10px_rgba(56,189,248,0.8)]"></div>
+                            </div>
+                        </div>
+
+                        <!-- Target Display Line -->
+                        <div class="space-y-1.5 relative z-10">
+                            <div class="text-[11px] font-bold text-blue-400 flex items-center justify-between">
+                                <span>[ 입력할 문장 ]</span>
+                                <span id="activeLineNumBadge" class="font-mono">1 / 2</span>
+                            </div>
+                            <div id="targetLineDisplay" class="font-serif text-slate-100 light:text-slate-900 font-medium leading-relaxed whitespace-pre-wrap break-keep text-base sm:text-lg xl:text-[19px] min-h-[3.25rem] px-4 py-3 rounded-xl bg-slate-900/60 light:bg-slate-100 border border-slate-800 light:border-slate-300">
+                                <!-- Characters rendered dynamically -->
+                            </div>
+                        </div>
+
+                        <!-- Typing Input Field -->
+                        <div class="relative z-10">
+                            <input type="text" id="typingInput" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"
+                                placeholder="위 문장을 똑같이 입력하고 Space 또는 Enter를 누르세요..."
+                                class="w-full px-4 py-3 rounded-xl bg-slate-900 light:bg-white border-2 border-blue-500/80 text-slate-100 light:text-slate-900 font-serif focus:outline-none focus:ring-2 focus:ring-blue-500/30 text-base sm:text-lg xl:text-[19px] shadow-inner">
+                        </div>
+
+                        <!-- Previous Line Preview -->
+                        <div id="prevLineBox" class="hidden text-xs space-y-1 opacity-75 relative z-10">
+                            <div class="text-slate-400">[ 이전 문장 ]</div>
+                            <div id="prevLineText" class="text-slate-300 light:text-slate-600 font-serif px-3 py-2 rounded-lg bg-slate-900/30 light:bg-slate-100 border border-slate-800 light:border-slate-200 leading-relaxed break-keep"></div>
+                        </div>
+
+                        <!-- Next Line Preview -->
+                    <div id="nextLine1Box" class="text-xs space-y-1 opacity-70 relative z-10">
+                        <div class="text-slate-400">[ 다음 문장 ]</div>
+                        <div id="nextLine1Text" class="text-slate-300 light:text-slate-600 font-serif px-3 py-2 rounded-lg bg-slate-900/30 light:bg-slate-100 border border-slate-800 light:border-slate-200 leading-relaxed break-keep"></div>
+                    </div>
+
+                </div>
+
+            </section>
+        </main>
+
+        <!-- VIEW 2: DEDICATED FULL LEADERBOARD SCREEN (Open Stage Layout without Outer Box) -->
+        <section id="mainRankingView" class="hidden animate-fade-in w-full max-w-7xl mx-auto flex flex-col gap-8 py-2">
+            <!-- Ranking Header -->
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-800/80 light:border-slate-200 pb-5">
+                <div class="flex items-center gap-4">
+                    <div class="w-14 h-14 rounded-2xl bg-gradient-to-br from-amber-400/25 to-orange-500/20 border border-amber-400/40 text-amber-400 flex items-center justify-center text-2xl font-bold shadow-lg shadow-amber-500/10">
+                        <i class="fa-solid fa-trophy"></i>
+                    </div>
+                    <div>
+                        <div class="flex items-center gap-2.5 flex-wrap">
+                            <h2 class="text-2xl sm:text-3xl font-black text-slate-100 light:text-slate-900 tracking-tight">실시간 타자왕 명예의 전당</h2>
+                            <span class="text-xs px-3 py-0.5 rounded-full bg-blue-500/15 text-blue-400 border border-blue-500/30 font-mono font-bold">TOP 10</span>
+                            <span id="cloudSyncBadge" class="text-xs px-3 py-0.5 rounded-full bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 font-semibold flex items-center gap-1.5">
+                                <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+                                <span>실시간 동기화 연결 중...</span>
+                            </span>
+                        </div>
+                        <p class="text-xs sm:text-sm text-slate-400 mt-1">타수 · 정확도 · 콤보 보너스를 결합한 종합 점수 순위입니다. (모든 기기 실시간 공유)</p>
+                    </div>
+                </div>
+
+                <button type="button" onclick="switchMainTab('game')" class="px-5 py-3 rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white text-xs sm:text-sm font-bold shadow-lg shadow-blue-600/25 flex items-center justify-center gap-2 self-start sm:self-auto transition">
+                    <i class="fa-solid fa-keyboard"></i>
+                    <span>타자왕 화면으로 돌아가기</span>
+                </button>
+            </div>
+
+            <!-- Top 1, 2, 3 Winners Podium (Large Stage) -->
+            <div id="rankingPodiumArea" class="w-full pt-2">
+                <!-- Dynamic Podium Cards (2nd - 1st - 3rd) -->
+            </div>
+
+            <!-- 4th ~ 10th Full-Width Ranking Table List -->
+            <div id="rankingRestWrapper" class="overflow-x-auto bg-slate-900/55 light:bg-white/80 backdrop-blur-md rounded-2xl border border-slate-800/80 light:border-slate-200 px-4 sm:px-7 py-3 shadow-xl">
+                <table class="w-full text-left text-sm sm:text-base">
+                    <thead>
+                        <tr class="text-xs sm:text-sm text-slate-400 border-b border-slate-800 light:border-slate-200">
+                            <th class="py-3.5 pl-2 font-bold w-24">순위</th>
+                            <th class="py-3.5 font-bold">도전자 (학번 / 닉네임)</th>
+                            <th class="py-3.5 font-bold hidden md:table-cell">도전 글</th>
+                            <th class="py-3.5 font-bold text-right">종합 점수</th>
+                            <th class="py-3.5 pr-2 font-bold text-right">타수 / 정확도 / 시간</th>
+                        </tr>
+                    </thead>
+                    <tbody id="rankingTableBody" class="divide-y divide-slate-800/60 light:divide-slate-200">
+                        <!-- Dynamic Leaderboard Rows (Rank 4+) -->
+                    </tbody>
+                </table>
+            </div>
+
+            <div class="text-xs text-slate-400 light:text-slate-500 text-center">
+                * 도전 완료 시 기록이 실시간 랭킹에 자동 등록됩니다.
+            </div>
+        </section>
+
+    </div>
+
+    <!-- Completion Modal (Record to Leaderboard & Reset to Start Screen) -->
+    <div id="completionModal" class="fixed inset-0 z-50 bg-slate-950/85 backdrop-blur-md flex items-center justify-center p-4 hidden">
+        <canvas id="confettiCanvas" class="absolute inset-0 pointer-events-none z-10"></canvas>
+        <div class="simple-card max-w-md w-full rounded-2xl p-6 shadow-2xl text-center space-y-5 z-20 relative animate-fade-in border-blue-500/50">
+
+            <div class="w-14 h-14 rounded-2xl bg-gradient-to-tr from-amber-500 to-yellow-300 text-slate-950 text-2xl flex items-center justify-center mx-auto shadow-lg">
+                <i class="fa-solid fa-award"></i>
+            </div>
+
+            <div>
+                <h3 class="text-2xl font-black text-white light:text-slate-900">도전 완료!</h3>
+                <div class="mt-1 flex items-center justify-center gap-1.5 text-xs">
+                    <span id="finalStudentId" class="font-mono bg-blue-500/20 text-blue-300 light:text-blue-600 px-2 py-0.5 rounded font-bold">10627</span>
+                    <span id="finalNickname" class="text-slate-200 light:text-slate-800 font-bold">홍길동</span>
+                </div>
+                <p id="completionArticleName" class="text-xs text-blue-400 mt-1">「애국가 (1~2절)」</p>
+            </div>
+
+            <!-- Comprehensive Final Score Box -->
+            <div class="bg-gradient-to-r from-blue-900/40 via-indigo-900/40 to-blue-900/40 border border-blue-500/40 rounded-xl p-4">
+                <span class="text-xs text-slate-300 light:text-slate-600 font-semibold block">최종 랭킹 점수</span>
+                <span id="finalTotalScore" class="text-4xl font-black text-amber-400 font-mono">0</span>
+                <span class="text-xs text-slate-400 ml-1">점</span>
+                <div id="finalRankBadge" class="mt-2 inline-block px-3 py-1 rounded-full bg-amber-500/20 text-amber-300 text-xs font-bold border border-amber-500/30">
+                    현재 랭킹 1위 등록!
+                </div>
+            </div>
+
+            <!-- Breakdown Metrics Grid -->
+            <div class="grid grid-cols-3 gap-2 text-center text-xs">
+                <div class="bg-slate-900/80 light:bg-slate-100 rounded-lg p-2.5 border border-slate-800 light:border-slate-200">
+                    <span class="text-slate-400 block text-[10px]">평균 타수</span>
+                    <span id="finalAvgCPM" class="text-lg font-bold text-blue-400">0</span>
+                    <span class="text-[10px] text-slate-500">타/분</span>
+                </div>
+                <div class="bg-slate-900/80 light:bg-slate-100 rounded-lg p-2.5 border border-slate-800 light:border-slate-200">
+                    <span class="text-slate-400 block text-[10px]">평균 정확도</span>
+                    <span id="finalAccuracy" class="text-lg font-bold text-emerald-400">100%</span>
+                </div>
+                <div class="bg-slate-900/80 light:bg-slate-100 rounded-lg p-2.5 border border-slate-800 light:border-slate-200">
+                    <span class="text-slate-400 block text-[10px]">소요 시간</span>
+                    <span id="finalTotalTime" class="text-lg font-bold text-cyan-400 font-mono">00:00</span>
+                </div>
+            </div>
+
+            <p class="text-[11px] text-slate-400">확인을 누르면 랭킹에 기록되고 다음 도전을 위한 입력 화면으로 이동합니다.</p>
+
+            <!-- Confirm Button -->
+            <div>
+                <button onclick="confirmCompletionAndReset()" class="w-full py-3 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-bold text-xs shadow-md transition">
+                    확인 및 다음 도전하기
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- JavaScript Application Logic -->
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInAnonymously, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getFirestore, collection, addDoc, onSnapshot } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+        /**
+         * Cloud Realtime Leaderboard Sync Setup
+         */
+        const appId = typeof __app_id !== 'undefined' ? __app_id : 'default-app-id';
+        let db = null;
+        let auth = null;
+        let currentUser = null;
+        let cloudReady = false;
+
+        function updateSyncBadge(statusText, isConnected) {
+            const badge = document.getElementById('cloudSyncBadge');
+            if (!badge) return;
+            if (isConnected) {
+                badge.className = 'text-[11px] px-2.5 py-0.5 rounded-full bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 font-semibold flex items-center gap-1.5';
+                badge.innerHTML = `<span class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span><span>${statusText}</span>`;
+            } else {
+                badge.className = 'text-[11px] px-2.5 py-0.5 rounded-full bg-amber-500/15 text-amber-400 border border-amber-500/30 font-semibold flex items-center gap-1.5';
+                badge.innerHTML = `<span class="w-1.5 h-1.5 rounded-full bg-amber-400"></span><span>${statusText}</span>`;
+            }
+        }
+
+        async function initCloudSync() {
+            try {
+                if (typeof __firebase_config === 'undefined') {
+                    updateSyncBadge('로컬 모드', false);
+                    return;
+                }
+                const firebaseConfig = JSON.parse(__firebase_config);
+                const app = initializeApp(firebaseConfig);
+                db = getFirestore(app);
+                auth = getAuth(app);
+
+                if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+                    const cred = await signInWithCustomToken(auth, __initial_auth_token);
+                    currentUser = cred.user;
+                } else {
+                    const cred = await signInAnonymously(auth);
+                    currentUser = cred.user;
+                }
+
+                if (!currentUser) return;
+                cloudReady = true;
+                updateSyncBadge('모든 기기 실시간 동기화됨', true);
+
+                // Subscribe to shared public leaderboard collection
+                const scoresCol = collection(db, 'artifacts', appId, 'public', 'data', 'tajawang_scores');
+                onSnapshot(
+                    scoresCol,
+                    (snapshot) => {
+                        const records = [];
+                        snapshot.forEach((docSnap) => {
+                            const d = docSnap.data();
+                            if (d && typeof d.score === 'number') {
+                                records.push({
+                                    id: docSnap.id,
+                                    clientRecordId: d.clientRecordId || docSnap.id,
+                                    studentId: String(d.studentId || ''),
+                                    nickname: String(d.nickname || ''),
+                                    articleTitle: String(d.articleTitle || ''),
+                                    score: Number(d.score || 0),
+                                    cpm: Number(d.cpm || 0),
+                                    accuracy: Number(d.accuracy || 100),
+                                    timeStr: String(d.timeStr || '00:00'),
+                                    createdAt: Number(d.createdAt || 0)
+                                });
+                            }
+                        });
+
+                        // Sort in memory: highest score first, then highest CPM, then earliest record
+                        records.sort((a, b) => (b.score - a.score) || (b.cpm - a.cpm) || (a.createdAt - b.createdAt));
+                        leaderboardData = records.slice(0, 10);
+                        renderLeaderboard();
+                    },
+                    (error) => {
+                        console.error('Leaderboard sync error:', error);
+                        updateSyncBadge('동기화 일시 지연', false);
+                    }
+                );
+            } catch (err) {
+                console.error('Cloud init failed:', err);
+                updateSyncBadge('오프라인 모드', false);
+            }
+        }
+
+        async function saveScoreToCloud(entry) {
+            if (!cloudReady || !db || !currentUser) return;
+            try {
+                const scoresCol = collection(db, 'artifacts', appId, 'public', 'data', 'tajawang_scores');
+                await addDoc(scoresCol, {
+                    clientRecordId: entry.clientRecordId,
+                    studentId: entry.studentId,
+                    nickname: entry.nickname,
+                    articleTitle: entry.articleTitle,
+                    score: entry.score,
+                    cpm: entry.cpm,
+                    accuracy: entry.accuracy,
+                    timeStr: entry.timeStr,
+                    createdAt: entry.createdAt,
+                    uid: currentUser.uid
+                });
+            } catch (err) {
+                console.error('Failed to save score to cloud:', err);
+            }
+        }
+
+        /**
+         * Preset Articles
+         */
+        const ARTICLES_PRESETS = [
+            {
+                id: 'anthem',
+                title: '애국가 (1~2절)',
+                author: '대한민국 국가',
+                category: '국가',
+                lines: [
+                    "동해물과 백두산이 마르고 닳도록 하느님이 보우하사 우리나라 만세.",
+                    "무궁화 삼천리 화려강산 대한 사람 대한으로 길이 보전하세.",
+                    "남산 위에 저 소나무 철갑을 두른 듯 바람 서리 불변함은 우리 기상일세.",
+                    "무궁화 삼천리 화려강산 대한 사람 대한으로 길이 보전하세."
+                ]
+            },
+            {
+                id: 'starry_short',
+                title: '별 헤는 밤 (발췌)',
+                author: '윤동주',
+                category: '명시',
+                lines: [
+                    "계절이 지나가는 하늘에는 가을로 가득 차 있습니다.",
+                    "나는 아무 걱정도 없이 가을 속의 별들을 다 헤일 듯합니다.",
+                    "별 하나에 추억과 별 하나에 사랑과 별 하나에 쓸쓸함과",
+                    "별 하나에 동경과 별 하나에 시와 별 하나에 어머니, 어머니."
+                ]
+            },
+            {
+                id: 'seosi',
+                title: '서시',
+                author: '윤동주',
+                category: '명시',
+                lines: [
+                    "죽는 날까지 하늘을 우러러 한 점 부끄럼이 없기를,",
+                    "잎새에 이는 바람에도 나는 괴로워했다.",
+                    "별을 노래하는 마음으로 모든 죽어가는 것을 사랑해야지.",
+                    "그리고 나한테 주어진 길을 걸어가야겠다."
+                ]
+            },
+            {
+                id: 'jindallae',
+                title: '진달래꽃',
+                author: '김소월',
+                category: '명시',
+                lines: [
+                    "나 보기가 역겨워 가실 때에는 말없이 고이 보내 드리우리다.",
+                    "영변에 약산 진달래꽃 아름 따다 가실 길에 뿌리우리다.",
+                    "가시는 걸음 걸음 놓인 그 꽃을 사뿐히 지려밟고 가시옵소서.",
+                    "나 보기가 역겨워 가실 때에는 죽어도 아니 눈물 흘리우리다."
+                ]
+            },
+            {
+                id: 'prince_short',
+                title: '어린 왕자 명언',
+                author: '생텍쥐페리',
+                category: '소설',
+                lines: [
+                    "가장 중요한 것은 눈에 보이지 않아. 마음으로 보아야만 잘 볼 수 있어.",
+                    "네 장미꽃이 그토록 소중한 것은 네가 그것을 위해 들인 시간 때문이야.",
+                    "사람들은 이 진리를 잊어버렸어. 하지만 넌 길들인 것에 책임이 있어.",
+                    "누군가에게 길들여진다는 것은 눈물을 흘릴 일이 생긴다는 것일지도 몰라."
+                ]
+            }
+        ];
+
+        /**
+         * Global State & Leaderboard
+         */
+        let leaderboardData = [];
+        let userStudentId = '';
+        let userNickname = '';
+
+        let currentArticleIndex = 0;
+        let currentLineIndex = 0;
+
+        let startTime = null;
+        let timerInterval = null;
+        let elapsedSeconds = 0;
+
+        let completedLinesStrokes = 0;
+        let completedLinesErrors = 0;
+        let soundEnabled = true;
+        let isComposingHangul = false;
+
+        let comboCount = 0;
+        let maxCombo = 0;
+        let feverTier = 0;
+        let lastEvaluatedLength = 0;
+        let lastPoppedIndex = -1;
+
+        function escapeHTML(str) {
+            if (typeof str !== 'string') return '';
+            return str
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;')
+                .replace(/'/g, '&#39;');
+        }
+
+        /**
+         * Hangul Stroke & Decomposition Engine
+         */
+        const CHO_LIST = ['ㄱ', 'ㄲ', 'ㄴ', 'ㄷ', 'ㄸ', 'ㄹ', 'ㅁ', 'ㅂ', 'ㅃ', 'ㅅ', 'ㅆ', 'ㅇ', 'ㅈ', 'ㅉ', 'ㅊ', 'ㅋ', 'ㅌ', 'ㅍ', 'ㅎ'];
+        const JUNG_LIST = ['ㅏ', 'ㅐ', 'ㅑ', 'ㅒ', 'ㅓ', 'ㅔ', 'ㅕ', 'ㅖ', 'ㅗ', 'ㅘ', 'ㅙ', 'ㅚ', 'ㅛ', 'ㅜ', 'ㅝ', 'ㅞ', 'ㅟ', 'ㅠ', 'ㅡ', 'ㅢ', 'ㅣ'];
+        const JONG_LIST = ['', 'ㄱ', 'ㄲ', 'ㄳ', 'ㄴ', 'ㄵ', 'ㄶ', 'ㄷ', 'ㄹ', 'ㄺ', 'ㄻ', 'ㄼ', 'ㄽ', 'ㄾ', 'ㄿ', 'ㅀ', 'ㅁ', 'ㅂ', 'ㅄ', 'ㅅ', 'ㅆ', 'ㅇ', 'ㅈ', 'ㅊ', 'ㅋ', 'ㅌ', 'ㅍ', 'ㅎ'];
+
+        const CHO_STROKES = [1, 2, 1, 1, 2, 1, 1, 1, 2, 1, 2, 1, 1, 2, 1, 1, 1, 1, 1];
+        const JUNG_STROKES = [1, 2, 2, 3, 1, 2, 2, 3, 1, 2, 3, 2, 2, 1, 2, 3, 2, 2, 1, 2, 1];
+        const JONG_STROKES = [0, 1, 2, 2, 1, 2, 2, 1, 1, 2, 2, 2, 2, 2, 2, 2, 1, 1, 2, 1, 2, 1, 1, 1, 1, 1, 1, 1];
+
+        const COMPOUND_JUNG_MAP = {
+            9: [8, 0],   // ㅘ = ㅗ + ㅏ
+            10: [8, 1],  // ㅙ = ㅗ + ㅐ
+            11: [8, 20], // ㅚ = ㅗ + ㅣ
+            14: [13, 4], // ㅝ = ㅜ + ㅓ
+            15: [13, 5], // ㅞ = ㅜ + ㅔ
+            16: [13, 20],// ㅟ = ㅜ + ㅣ
+            19: [18, 20] // ㅢ = ㅡ + ㅣ
+        };
+
+        const COMPOUND_JONG_SPLIT = {
+            3: ['ㄱ', 'ㅅ'],  // ㄳ
+            5: ['ㄴ', 'ㅈ'],  // ㄵ
+            6: ['ㄴ', 'ㅎ'],  // ㄶ
+            9: ['ㄹ', 'ㄱ'],  // ㄺ
+            10: ['ㄹ', 'ㅁ'], // ㄻ
+            11: ['ㄹ', 'ㅂ'], // ㄼ
+            12: ['ㄹ', 'ㅅ'], // ㄽ
+            13: ['ㄹ', 'ㅌ'], // ㄾ
+            14: ['ㄹ', 'ㅍ'], // ㄿ
+            15: ['ㄹ', 'ㅎ'], // ㅀ
+            18: ['ㅂ', 'ㅅ']  // ㅄ
+        };
+
+        function decomposeHangul(char) {
+            if (!char) return null;
+            const code = char.charCodeAt(0);
+            if (code >= 0xAC00 && code <= 0xD7A3) {
+                const idx = code - 0xAC00;
+                const cho = Math.floor(idx / 588);
+                const jung = Math.floor((idx % 588) / 28);
+                const jong = idx % 28;
+                return { type: 'syllable', cho, jung, jong };
+            }
+            const jamoIdx = CHO_LIST.indexOf(char);
+            if (jamoIdx !== -1) {
+                return { type: 'jamo', cho: jamoIdx };
+            }
+            return null;
+        }
+
+        function isHangulPrefix(typedChar, targetChar) {
+            if (!typedChar || !targetChar) return false;
+            if (typedChar === targetChar) return true;
+
+            const t = decomposeHangul(typedChar);
+            const g = decomposeHangul(targetChar);
+            if (!t || !g || g.type !== 'syllable') return false;
+
+            if (t.type === 'jamo') {
+                return t.cho === g.cho;
+            }
+
+            if (t.cho !== g.cho) return false;
+
+            if (t.jung !== g.jung) {
+                const pair = COMPOUND_JUNG_MAP[g.jung];
+                return Boolean(pair && pair[0] === t.jung && t.jong === 0);
+            }
+
+            if (t.jong === 0) return true;
+            if (t.jong === g.jong) return true;
+
+            const targetCompound = COMPOUND_JONG_SPLIT[g.jong];
+            if (targetCompound && JONG_LIST[t.jong] === targetCompound[0]) {
+                return true;
+            }
+            return false;
+        }
+
+        function isHangulCarryoverPrefix(typedChar, targetChar, nextTargetChar) {
+            if (!typedChar || !targetChar || !nextTargetChar) return false;
+            const t = decomposeHangul(typedChar);
+            const g = decomposeHangul(targetChar);
+            const n = decomposeHangul(nextTargetChar);
+
+            if (!t || !g || !n) return false;
+            if (t.type !== 'syllable' || g.type !== 'syllable') return false;
+            if (t.cho !== g.cho || t.jung !== g.jung || t.jong === 0) return false;
+
+            const nextChoChar = n.type === 'syllable' ? CHO_LIST[n.cho] : CHO_LIST[n.cho];
+            if (!nextChoChar) return false;
+
+            if (g.jong === 0) {
+                return JONG_LIST[t.jong] === nextChoChar;
+            }
+
+            const split = COMPOUND_JONG_SPLIT[t.jong];
+            if (split && split[0] === JONG_LIST[g.jong] && split[1] === nextChoChar) {
+                return true;
+            }
+            return false;
+        }
+
+        function getCharStrokes(char) {
+            if (!char) return 0;
+            const code = char.charCodeAt(0);
+            if (code >= 0xAC00 && code <= 0xD7A3) {
+                const idx = code - 0xAC00;
+                const l = Math.floor(idx / 588);
+                const v = Math.floor((idx % 588) / 28);
+                const t = idx % 28;
+                return (CHO_STROKES[l] || 1) + (JUNG_STROKES[v] || 1) + (JONG_STROKES[t] || 0);
+            }
+            return 1;
+        }
+
+        /**
+         * Arcade Particle & Shockwave Canvas Engine
+         */
+        class ArcadeFXEngine {
+            constructor() {
+                this.canvas = null;
+                this.ctx = null;
+                this.particles = [];
+                this.shockwaves = [];
+                this.slashes = [];
+                this.floatingTexts = [];
+                this.running = false;
+            }
+
+            init() {
+                this.canvas = document.getElementById('fxCanvas');
+                if (!this.canvas) return;
+                this.ctx = this.canvas.getContext('2d');
+                this.resize();
+                window.addEventListener('resize', () => this.resize());
+                if (!this.running) {
+                    this.running = true;
+                    this.loop();
+                }
+            }
+
+            resize() {
+                if (!this.canvas) return;
+                this.canvas.width = window.innerWidth;
+                this.canvas.height = window.innerHeight;
+            }
+
+            spawnSparks(x, y, count = 12, palette = ['#38bdf8', '#fbbf24', '#34d399'], speedScale = 1) {
+                for (let i = 0; i < count; i++) {
+                    const angle = Math.random() * Math.PI * 2;
+                    const speed = (Math.random() * 5.5 + 2) * speedScale;
+                    this.particles.push({
+                        x,
+                        y,
+                        px: x,
+                        py: y,
+                        vx: Math.cos(angle) * speed,
+                        vy: Math.sin(angle) * speed - 1.5,
+                        gravity: 0.2,
+                        size: Math.random() * 3.5 + 1.8,
+                        color: palette[Math.floor(Math.random() * palette.length)],
+                        alpha: 1,
+                        decay: Math.random() * 0.03 + 0.025,
+                        diamond: Math.random() > 0.55
+                    });
+                }
+            }
+
+            spawnShockwave(x, y, color = '#38bdf8', maxRadius = 150) {
+                this.shockwaves.push({
+                    x,
+                    y,
+                    radius: 10,
+                    maxRadius,
+                    color,
+                    alpha: 0.9
+                });
+            }
+
+            spawnSlash(x, y, color = '#fbbf24') {
+                this.slashes.push({
+                    x,
+                    y,
+                    angle: (Math.random() - 0.5) * 0.7 - 0.3,
+                    length: 190,
+                    color,
+                    alpha: 1
+                });
+            }
+
+            spawnFloatingText(x, y, text, color = '#fbbf24', scale = 1) {
+                this.floatingTexts.push({
+                    x,
+                    y,
+                    vy: -1.6,
+                    text,
+                    color,
+                    scale,
+                    alpha: 1
+                });
+            }
+
+            loop() {
+                if (!this.running) return;
+                const ctx = this.ctx;
+                if (ctx && this.canvas) {
+                    ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
+
+                    // Particles
+                    for (let i = this.particles.length - 1; i >= 0; i--) {
+                        const p = this.particles[i];
+                        p.px = p.x;
+                        p.py = p.y;
+                        p.x += p.vx;
+                        p.y += p.vy;
+                        p.vy += p.gravity;
+                        p.alpha -= p.decay;
+
+                        if (p.alpha <= 0) {
+                            this.particles.splice(i, 1);
+                            continue;
+                        }
+
+                        ctx.save();
+                        ctx.globalAlpha = Math.max(0, p.alpha);
+                        ctx.strokeStyle = p.color;
+                        ctx.fillStyle = p.color;
+                        ctx.lineWidth = p.size * 0.75;
+                        ctx.beginPath();
+                        ctx.moveTo(p.px, p.py);
+                        ctx.lineTo(p.x, p.y);
+                        ctx.stroke();
+
+                        if (p.diamond) {
+                            ctx.translate(p.x, p.y);
+                            ctx.rotate(Math.PI / 4);
+                            ctx.fillRect(-p.size * 0.6, -p.size * 0.6, p.size * 1.2, p.size * 1.2);
+                        }
+                        ctx.restore();
+                    }
+
+                    // Shockwaves
+                    for (let i = this.shockwaves.length - 1; i >= 0; i--) {
+                        const s = this.shockwaves[i];
+                        s.radius += (s.maxRadius - s.radius) * 0.16;
+                        s.alpha -= 0.04;
+                        if (s.alpha <= 0) {
+                            this.shockwaves.splice(i, 1);
+                            continue;
+                        }
+                        ctx.save();
+                        ctx.globalAlpha = Math.max(0, s.alpha);
+                        ctx.strokeStyle = s.color;
+                        ctx.lineWidth = 3;
+                        ctx.beginPath();
+                        ctx.arc(s.x, s.y, s.radius, 0, Math.PI * 2);
+                        ctx.stroke();
+                        ctx.restore();
+                    }
+
+                    // Slashes
+                    for (let i = this.slashes.length - 1; i >= 0; i--) {
+                        const sl = this.slashes[i];
+                        sl.alpha -= 0.055;
+                        if (sl.alpha <= 0) {
+                            this.slashes.splice(i, 1);
+                            continue;
+                        }
+                        ctx.save();
+                        ctx.globalAlpha = Math.max(0, sl.alpha);
+                        ctx.translate(sl.x, sl.y);
+                        ctx.rotate(sl.angle);
+                        const grad = ctx.createLinearGradient(-sl.length, 0, sl.length, 0);
+                        grad.addColorStop(0, 'transparent');
+                        grad.addColorStop(0.5, sl.color);
+                        grad.addColorStop(1, 'transparent');
+                        ctx.fillStyle = grad;
+                        ctx.fillRect(-sl.length, -2.5, sl.length * 2, 5);
+                        ctx.restore();
+                    }
+
+                    // Floating Texts
+                    for (let i = this.floatingTexts.length - 1; i >= 0; i--) {
+                        const ft = this.floatingTexts[i];
+                        ft.y += ft.vy;
+                        ft.alpha -= 0.025;
+                        if (ft.alpha <= 0) {
+                            this.floatingTexts.splice(i, 1);
+                            continue;
+                        }
+                        ctx.save();
+                        ctx.globalAlpha = Math.max(0, ft.alpha);
+                        ctx.font = `900 ${Math.round(16 * ft.scale)}px "JetBrains Mono", "Noto Sans KR", sans-serif`;
+                        ctx.textAlign = 'center';
+                        ctx.fillStyle = ft.color;
+                        ctx.shadowColor = 'rgba(0,0,0,0.6)';
+                        ctx.shadowBlur = 8;
+                        ctx.fillText(ft.text, ft.x, ft.y);
+                        ctx.restore();
+                    }
+                }
+                requestAnimationFrame(() => this.loop());
+            }
+        }
+
+        /**
+         * Web Audio Synthesizer Sound FX Engine
+         */
+        class SoundFXEngine {
+            constructor() {
+                this.ctx = null;
+                this.scale = [523.25, 587.33, 659.25, 783.99, 880.0, 1046.5];
+            }
+
+            ensureContext() {
+                if (!this.ctx) {
+                    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+                    if (AudioCtx) this.ctx = new AudioCtx();
+                }
+                if (this.ctx && this.ctx.state === 'suspended') {
+                    this.ctx.resume().catch(() => {});
+                }
+            }
+
+            playKeyHit(combo = 1) {
+                if (!soundEnabled) return;
+                this.ensureContext();
+                if (!this.ctx) return;
+
+                const now = this.ctx.currentTime;
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+                const baseFreq = this.scale[combo % this.scale.length];
+
+                osc.type = 'triangle';
+                osc.frequency.setValueAtTime(baseFreq, now);
+                osc.frequency.exponentialRampToValueAtTime(baseFreq * 1.25, now + 0.055);
+
+                gain.gain.setValueAtTime(0.08, now);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + 0.065);
+
+                osc.connect(gain);
+                gain.connect(this.ctx.destination);
+                osc.start(now);
+                osc.stop(now + 0.07);
+            }
+
+            playError() {
+                if (!soundEnabled) return;
+                this.ensureContext();
+                if (!this.ctx) return;
+
+                const now = this.ctx.currentTime;
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+                osc.type = 'sawtooth';
+                osc.frequency.setValueAtTime(160, now);
+                osc.frequency.linearRampToValueAtTime(105, now + 0.14);
+
+                gain.gain.setValueAtTime(0.09, now);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + 0.15);
+
+                osc.connect(gain);
+                gain.connect(this.ctx.destination);
+                osc.start(now);
+                osc.stop(now + 0.16);
+            }
+
+            playLineClear() {
+                if (!soundEnabled) return;
+                this.ensureContext();
+                if (!this.ctx) return;
+
+                const notes = [523.25, 659.25, 783.99, 1046.5];
+                notes.forEach((freq, idx) => {
+                    const now = this.ctx.currentTime + idx * 0.045;
+                    const osc = this.ctx.createOscillator();
+                    const gain = this.ctx.createGain();
+                    osc.type = 'sine';
+                    osc.frequency.setValueAtTime(freq, now);
+                    gain.gain.setValueAtTime(0.09, now);
+                    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.18);
+                    osc.connect(gain);
+                    gain.connect(this.ctx.destination);
+                    osc.start(now);
+                    osc.stop(now + 0.19);
+                });
+            }
+
+            playVictoryFanfare() {
+                if (!soundEnabled) return;
+                this.ensureContext();
+                if (!this.ctx) return;
+
+                const notes = [523.25, 659.25, 783.99, 1046.5, 1318.5];
+                notes.forEach((freq, idx) => {
+                    const now = this.ctx.currentTime + idx * 0.08;
+                    const osc = this.ctx.createOscillator();
+                    const gain = this.ctx.createGain();
+                    osc.type = 'triangle';
+                    osc.frequency.setValueAtTime(freq, now);
+                    gain.gain.setValueAtTime(0.11, now);
+                    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.35);
+                    osc.connect(gain);
+                    gain.connect(this.ctx.destination);
+                    osc.start(now);
+                    osc.stop(now + 0.36);
+                });
+            }
+        }
+
+        /**
+         * Completion Confetti Engine
+         */
+        class ConfettiEngine {
+            constructor() {
+                this.canvas = null;
+                this.ctx = null;
+                this.pieces = [];
+                this.active = false;
+            }
+
+            start() {
+                this.canvas = document.getElementById('confettiCanvas');
+                if (!this.canvas) return;
+                this.ctx = this.canvas.getContext('2d');
+                this.canvas.width = window.innerWidth;
+                this.canvas.height = window.innerHeight;
+
+                const colors = ['#fbbf24', '#38bdf8', '#f472b6', '#34d399', '#a855f7'];
+                this.pieces = Array.from({ length: 90 }, () => ({
+                    x: Math.random() * this.canvas.width,
+                    y: Math.random() * -this.canvas.height,
+                    w: Math.random() * 9 + 5,
+                    h: Math.random() * 5 + 3,
+                    vy: Math.random() * 3 + 2.2,
+                    vx: (Math.random() - 0.5) * 2.2,
+                    rot: Math.random() * Math.PI * 2,
+                    vrot: (Math.random() - 0.5) * 0.14,
+                    color: colors[Math.floor(Math.random() * colors.length)]
+                }));
+
+                this.active = true;
+                this.loop();
+            }
+
+            stop() {
+                this.active = false;
+                if (this.ctx && this.canvas) {
+                    this.ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
+                }
+            }
+
+            loop() {
+                if (!this.active || !this.ctx || !this.canvas) return;
+                this.ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
+
+                for (const p of this.pieces) {
+                    p.x += p.vx;
+                    p.y += p.vy;
+                    p.rot += p.vrot;
+                    if (p.y > this.canvas.height + 20) {
+                        p.y = -15;
+                        p.x = Math.random() * this.canvas.width;
+                    }
+                    this.ctx.save();
+                    this.ctx.translate(p.x, p.y);
+                    this.ctx.rotate(p.rot);
+                    this.ctx.fillStyle = p.color;
+                    this.ctx.fillRect(-p.w / 2, -p.h / 2, p.w, p.h);
+                    this.ctx.restore();
+                }
+
+                requestAnimationFrame(() => this.loop());
+            }
+        }
+
+        const arcadeFX = new ArcadeFXEngine();
+        const soundFX = new SoundFXEngine();
+        const confettiFX = new ConfettiEngine();
+
+        /**
+         * Main View Switcher (Game View vs Leaderboard View)
+         */
+        let activeMainTab = 'game';
+
+        function switchMainTab(tab) {
+            activeMainTab = tab;
+            const container = document.getElementById('mainContentContainer');
+            const gameView = document.getElementById('mainGameView');
+            const rankView = document.getElementById('mainRankingView');
+            const gameBtn = document.getElementById('navGameBtn');
+            const rankBtn = document.getElementById('navRankBtn');
+
+            if (tab === 'rank') {
+                renderLeaderboard();
+                if (container) {
+                    container.classList.remove('max-w-5xl', 'justify-center');
+                    container.classList.add('max-w-7xl', 'justify-start');
+                }
+                if (gameView) gameView.classList.add('hidden');
+                if (rankView) rankView.classList.remove('hidden');
+
+                if (rankBtn) {
+                    rankBtn.className = 'px-3 py-1.5 rounded-lg bg-amber-500 text-slate-950 text-xs font-black flex items-center gap-1.5 shadow-sm transition';
+                }
+                if (gameBtn) {
+                    gameBtn.className = 'px-3 py-1.5 rounded-lg text-slate-300 light:text-slate-700 hover:text-white light:hover:text-slate-900 text-xs font-bold flex items-center gap-1.5 transition';
+                }
+            } else {
+                if (container) {
+                    container.classList.remove('max-w-7xl', 'justify-start');
+                    container.classList.add('max-w-5xl', 'justify-center');
+                }
+                if (rankView) rankView.classList.add('hidden');
+                if (gameView) gameView.classList.remove('hidden');
+
+                if (gameBtn) {
+                    gameBtn.className = 'px-3 py-1.5 rounded-lg bg-blue-600 text-white text-xs font-bold flex items-center gap-1.5 shadow-sm transition';
+                }
+                if (rankBtn) {
+                    rankBtn.className = 'px-3 py-1.5 rounded-lg text-slate-300 light:text-slate-700 hover:text-white light:hover:text-slate-900 text-xs font-bold flex items-center gap-1.5 transition';
+                }
+            }
+        }
+
+        /**
+         * Screen Navigation & Form Handlers
+         */
+        function showScreen(screenId) {
+            if (activeMainTab !== 'game') {
+                switchMainTab('game');
+            }
+            ['screenStart', 'screenSelect', 'screenTyping'].forEach(id => {
+                const el = document.getElementById(id);
+                if (!el) return;
+                if (id === screenId) {
+                    el.classList.remove('hidden');
+                    if (id !== 'screenStart') el.classList.add('flex');
+                } else {
+                    el.classList.add('hidden');
+                    el.classList.remove('flex');
+                }
+            });
+        }
+
+        function goToStartScreen() {
+            stopTimer();
+            resetComboState();
+            const headerUser = document.getElementById('headerUserInfo');
+            if (headerUser) headerUser.classList.add('hidden');
+            showScreen('screenStart');
+            setTimeout(() => {
+                const idInput = document.getElementById('studentIdInput');
+                if (idInput) idInput.focus();
+            }, 60);
+        }
+
+        function handleStartFormSubmit(event) {
+            event.preventDefault();
+            const idInput = document.getElementById('studentIdInput');
+            const nickInput = document.getElementById('nicknameInput');
+            const errBox = document.getElementById('startFormError');
+            const errText = document.getElementById('startFormErrorText');
+
+            const rawId = (idInput ? idInput.value : '').trim();
+            const rawNick = (nickInput ? nickInput.value : '').trim();
+
+            if (!/^\d{4,5}$/.test(rawId)) {
+                if (errBox && errText) {
+                    errText.textContent = '학번은 4~5자리 숫자로 입력해주세요. (예: 20310)';
+                    errBox.classList.remove('hidden');
+                }
+                if (idInput) idInput.focus();
+                return;
+            }
+
+            if (rawNick.length < 1) {
+                if (errBox && errText) {
+                    errText.textContent = '닉네임을 입력해주세요.';
+                    errBox.classList.remove('hidden');
+                }
+                if (nickInput) nickInput.focus();
+                return;
+            }
+
+            if (errBox) errBox.classList.add('hidden');
+            userStudentId = rawId;
+            userNickname = rawNick;
+
+            const headerUser = document.getElementById('headerUserInfo');
+            document.getElementById('headerStudentId').textContent = userStudentId;
+            document.getElementById('headerNickname').textContent = userNickname;
+            if (headerUser) {
+                headerUser.classList.remove('hidden');
+                headerUser.classList.add('flex');
+            }
+
+            soundFX.ensureContext();
+            goToSelectScreen();
+        }
+
+        function goToSelectScreen() {
+            stopTimer();
+            resetComboState();
+            renderArticleCards();
+            showScreen('screenSelect');
+        }
+
+        function renderArticleCards() {
+            const grid = document.getElementById('articleCardsGrid');
+            if (!grid) return;
+
+            grid.innerHTML = ARTICLES_PRESETS.map((art, index) => {
+                const totalChars = art.lines.reduce((acc, l) => acc + l.length, 0);
+                return `
+                    <button type="button" onclick="selectArticle(${index})"
+                        class="simple-card rounded-2xl p-4.5 text-left hover:border-blue-500/80 hover:-translate-y-0.5 hover:bg-slate-900/90 light:hover:bg-blue-50/50 transition-all group flex flex-col justify-between gap-3">
+                        <div class="w-full">
+                            <div class="flex items-center justify-between gap-2 mb-2">
+                                <span class="text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-blue-500/15 text-blue-400 border border-blue-500/25">${escapeHTML(art.category)}</span>
+                                <span class="text-[11px] font-mono text-slate-400">${art.lines.length}문장 · ${totalChars}자</span>
+                            </div>
+                            <h3 class="text-base font-extrabold text-slate-100 light:text-slate-900 group-hover:text-blue-400 transition">${escapeHTML(art.title)}</h3>
+                            <p class="text-xs text-slate-400 mt-0.5">${escapeHTML(art.author)}</p>
+                        </div>
+                        <p class="w-full text-xs text-slate-300/90 light:text-slate-600 font-serif leading-relaxed break-keep bg-slate-950/60 light:bg-slate-100 px-3.5 py-2.5 rounded-xl border border-slate-800/80 light:border-slate-200">
+                            ${art.lines.length <= 2 ? art.lines.map(l => escapeHTML(l)).join('<br>') : `"${escapeHTML(art.lines[0])}"`}
+                        </p>
+                    </button>
+                `;
+            }).join('');
+        }
+
+        function selectArticle(index) {
+            currentArticleIndex = index;
+            resetPractice();
+            showScreen('screenTyping');
+            setTimeout(() => {
+                const input = document.getElementById('typingInput');
+                if (input) input.focus();
+            }, 60);
+        }
+
+        /**
+         * Typing Practice State & Reset
+         */
+        function resetPractice() {
+            stopTimer();
+            resetComboState();
+
+            currentLineIndex = 0;
+            startTime = null;
+            elapsedSeconds = 0;
+            completedLinesStrokes = 0;
+            completedLinesErrors = 0;
+            lastEvaluatedLength = 0;
+            lastPoppedIndex = -1;
+
+            const art = ARTICLES_PRESETS[currentArticleIndex];
+            document.getElementById('articleTitle').textContent = art.title;
+            document.getElementById('articleAuthor').textContent = art.author;
+            document.getElementById('statTotalLines').textContent = art.lines.length;
+
+            const input = document.getElementById('typingInput');
+            if (input) {
+                input.value = '';
+                input.disabled = false;
+            }
+
+            renderCurrentLineUI('');
+            updateRealtimeStats('');
+
+            setTimeout(() => {
+                if (input) input.focus();
+            }, 50);
+        }
+
+        function resetComboState() {
+            comboCount = 0;
+            maxCombo = 0;
+            feverTier = 0;
+            updateComboAndFeverHUD();
+        }
+
+        function startTimerIfNeeded() {
+            if (startTime !== null) return;
+            startTime = Date.now();
+            timerInterval = setInterval(() => {
+                elapsedSeconds = (Date.now() - startTime) / 1000;
+                const input = document.getElementById('typingInput');
+                updateRealtimeStats(input ? input.value : '');
+            }, 150);
+        }
+
+        function stopTimer() {
+            if (timerInterval) {
+                clearInterval(timerInterval);
+                timerInterval = null;
+            }
+        }
+
+        function formatTime(sec) {
+            const total = Math.max(0, Math.floor(sec));
+            const mins = String(Math.floor(total / 60)).padStart(2, '0');
+            const secs = String(total % 60).padStart(2, '0');
+            return `${mins}:${secs}`;
+        }
+
+        /**
+         * Evaluate Character-by-Character Match Status
+         * Returns array of states: 'correct' | 'composing' | 'wrong' | 'pending'
+         */
+        function evaluateLineCharacters(typed, target) {
+            const states = new Array(target.length).fill('pending');
+
+            for (let i = 0; i < target.length; i++) {
+                if (i >= typed.length) {
+                    states[i] = 'pending';
+                    continue;
+                }
+
+                const tChar = typed[i];
+                const gChar = target[i];
+                const isLastTyped = (i === typed.length - 1);
+
+                if (tChar === gChar) {
+                    states[i] = 'correct';
+                } else if (isLastTyped && isHangulPrefix(tChar, gChar)) {
+                    states[i] = 'composing';
+                } else if (
+                    isLastTyped &&
+                    i + 1 < target.length &&
+                    isHangulCarryoverPrefix(tChar, gChar, target[i + 1])
+                ) {
+                    // Hangul carryover (연음): e.g. typing '한' while aiming for '하나'
+                    states[i] = 'correct';
+                    states[i + 1] = 'composing';
+                } else {
+                    if (states[i] !== 'composing') {
+                        states[i] = 'wrong';
+                    }
+                }
+            }
+
+            return states;
+        }
+
+        function renderCurrentLineUI(typedValue) {
+            const art = ARTICLES_PRESETS[currentArticleIndex];
+            const target = art.lines[currentLineIndex] || '';
+            const totalLines = art.lines.length;
+
+            document.getElementById('activeLineNumBadge').textContent = `${currentLineIndex + 1} / ${totalLines}`;
+            document.getElementById('statLineNum').textContent = currentLineIndex;
+
+            const states = evaluateLineCharacters(typedValue, target);
+            const displayEl = document.getElementById('targetLineDisplay');
+
+            let html = '';
+            for (let i = 0; i < target.length; i++) {
+                const ch = target[i];
+                const displayChar = ch === ' ' ? '&nbsp;' : escapeHTML(ch);
+                const state = states[i];
+
+                if (state === 'correct') {
+                    const popClass = (i === lastPoppedIndex) ? ' animate-char-pop' : '';
+                    html += `<span class="text-emerald-400 light:text-emerald-600 font-bold${popClass}">${displayChar}</span>`;
+                } else if (state === 'composing') {
+                    html += `<span class="text-sky-300 light:text-blue-600 border-b-2 border-sky-400 bg-sky-500/15 rounded-sm px-[1px]">${displayChar}</span>`;
+                } else if (state === 'wrong') {
+                    html += `<span class="text-rose-400 bg-rose-500/25 border-b-2 border-rose-500 rounded-sm px-[1px] font-bold">${displayChar}</span>`;
+                } else {
+                    const isCursor = (i === typedValue.length);
+                    if (isCursor) {
+                        html += `<span class="text-slate-300 light:text-slate-700 border-b-2 border-amber-400 caret-pulse">${displayChar}</span>`;
+                    } else {
+                        html += `<span class="text-slate-400 light:text-slate-500">${displayChar}</span>`;
+                    }
+                }
+            }
+
+            // Extra overflow characters typed beyond target length
+            if (typedValue.length > target.length) {
+                const extra = typedValue.slice(target.length);
+                html += `<span class="text-rose-400 bg-rose-500/30 underline decoration-wavy px-1 rounded">${escapeHTML(extra)}</span>`;
+            }
+
+            displayEl.innerHTML = html;
+
+            // Previous & Next Line Previews
+            const prevBox = document.getElementById('prevLineBox');
+            const prevText = document.getElementById('prevLineText');
+            if (currentLineIndex > 0) {
+                prevBox.classList.remove('hidden');
+                prevText.textContent = art.lines[currentLineIndex - 1];
+            } else {
+                prevBox.classList.add('hidden');
+            }
+
+            const nextBox = document.getElementById('nextLine1Box');
+            const nextText = document.getElementById('nextLine1Text');
+            if (currentLineIndex + 1 < totalLines) {
+                nextBox.classList.remove('hidden');
+                nextText.textContent = art.lines[currentLineIndex + 1];
+            } else {
+                nextBox.classList.remove('hidden');
+                nextText.textContent = '마지막 문장입니다! 입력 완료 후 Space 또는 Enter를 누르면 결과가 기록됩니다.';
+            }
+        }
+
+        function triggerCardAnimation(className, duration = 260) {
+            const card = document.getElementById('typingCard');
+            if (!card) return;
+            card.classList.remove(className);
+            void card.offsetWidth; // Force reflow
+            card.classList.add(className);
+            setTimeout(() => card.classList.remove(className), duration);
+        }
+
+        function getCaretScreenCoords() {
+            const input = document.getElementById('typingInput');
+            if (!input) return { x: window.innerWidth * 0.45, y: window.innerHeight * 0.45 };
+            const rect = input.getBoundingClientRect();
+            const ratio = Math.min(1, Math.max(0.05, input.value.length / 36));
+            return {
+                x: rect.left + 24 + (rect.width - 48) * ratio,
+                y: rect.top + rect.height * 0.5
+            };
+        }
+
+        function updateComboAndFeverHUD() {
+            const comboHud = document.getElementById('comboHud');
+            const comboNum = document.getElementById('comboCountNum');
+            const feverBanner = document.getElementById('feverBanner');
+            const feverLabel = document.getElementById('feverLabel');
+            const idleBadge = document.getElementById('idleHintBadge');
+            const gaugeBar = document.getElementById('feverGaugeBar');
+            const card = document.getElementById('typingCard');
+            const aurora = document.getElementById('cardAuroraGlow');
+
+            if (comboCount >= 2) {
+                comboHud.classList.remove('hidden');
+                comboHud.classList.add('flex');
+                comboNum.textContent = comboCount;
+                comboHud.classList.remove('animate-combo-pop');
+                void comboHud.offsetWidth;
+                comboHud.classList.add('animate-combo-pop');
+            } else {
+                comboHud.classList.add('hidden');
+                comboHud.classList.remove('flex');
+            }
+
+            // Determine Fever Tier
+            let newTier = 0;
+            if (comboCount >= 35) newTier = 3;
+            else if (comboCount >= 20) newTier = 2;
+            else if (comboCount >= 10) newTier = 1;
+
+            feverTier = newTier;
+
+            // Gauge progress up to 35 combo
+            const pct = Math.min(100, Math.round((comboCount / 35) * 100));
+            if (gaugeBar) gaugeBar.style.width = `${pct}%`;
+
+            if (feverTier > 0) {
+                idleBadge.classList.add('hidden');
+                feverBanner.classList.remove('hidden');
+                feverBanner.classList.add('flex');
+
+                if (feverTier === 3) {
+                    feverLabel.textContent = 'ULTRA OVERDRIVE x3.0!!';
+                    card.classList.remove('fever-mode-active');
+                    card.classList.add('overdrive-mode-active');
+                    if (aurora) aurora.style.opacity = '1';
+                } else if (feverTier === 2) {
+                    feverLabel.textContent = 'SUPER FEVER x2.0!!';
+                    card.classList.remove('overdrive-mode-active');
+                    card.classList.add('fever-mode-active');
+                    if (aurora) aurora.style.opacity = '0.75';
+                } else {
+                    feverLabel.textContent = 'FEVER TIME x1.5!!';
+                    card.classList.remove('overdrive-mode-active');
+                    card.classList.add('fever-mode-active');
+                    if (aurora) aurora.style.opacity = '0.45';
+                }
+            } else {
+                feverBanner.classList.add('hidden');
+                feverBanner.classList.remove('flex');
+                idleBadge.classList.remove('hidden');
+                card.classList.remove('fever-mode-active', 'overdrive-mode-active');
+                if (aurora) aurora.style.opacity = '0';
+            }
+        }
+
+        function handleTypingInput(event) {
+            const input = event.target;
+            const art = ARTICLES_PRESETS[currentArticleIndex];
+            const target = art.lines[currentLineIndex] || '';
+            let typed = input.value;
+
+            startTimerIfNeeded();
+
+            // Auto-advance if user typed the exact sentence + trailing Space
+            if (typed.length === target.length + 1 && typed.endsWith(' ') && typed.slice(0, -1) === target) {
+                input.value = target;
+                advanceLine();
+                return;
+            }
+
+            const states = evaluateLineCharacters(typed, target);
+            const hasOverflow = typed.length > target.length;
+            const hasWrongChar = hasOverflow || states.includes('wrong');
+
+            // Detect newly completed character
+            let newlyCompletedIdx = -1;
+            for (let i = states.length - 1; i >= 0; i--) {
+                if (states[i] === 'correct') {
+                    newlyCompletedIdx = i;
+                    break;
+                }
+            }
+
+            if (hasWrongChar && typed.length >= lastEvaluatedLength) {
+                // Mistake feedback
+                if (comboCount > 0) {
+                    comboCount = 0;
+                    updateComboAndFeverHUD();
+                }
+                soundFX.playError();
+                triggerCardAnimation('animate-error-shake', 250);
+                const coords = getCaretScreenCoords();
+                arcadeFX.spawnSparks(coords.x, coords.y, 10, ['#f43f5e', '#fb7185'], 0.85);
+            } else if (!hasWrongChar && typed.length > 0 && newlyCompletedIdx > lastPoppedIndex) {
+                // Clean hit feedback
+                lastPoppedIndex = newlyCompletedIdx;
+                comboCount++;
+                if (comboCount > maxCombo) maxCombo = comboCount;
+                updateComboAndFeverHUD();
+
+                soundFX.playKeyHit(comboCount);
+                triggerCardAnimation('animate-micro-shake', 140);
+
+                const coords = getCaretScreenCoords();
+                const sparkCount = feverTier === 3 ? 22 : feverTier === 2 ? 16 : feverTier === 1 ? 12 : 8;
+                const palette = feverTier >= 2
+                    ? ['#fbbf24', '#f43f5e', '#38bdf8', '#a855f7']
+                    : ['#38bdf8', '#34d399', '#fbbf24'];
+                arcadeFX.spawnSparks(coords.x, coords.y, sparkCount, palette, 1 + feverTier * 0.15);
+
+                if (comboCount % 10 === 0) {
+                    arcadeFX.spawnShockwave(coords.x, coords.y, '#fbbf24', 130);
+                    arcadeFX.spawnSlash(coords.x, coords.y, '#38bdf8');
+                    arcadeFX.spawnFloatingText(coords.x, coords.y - 18, `${comboCount} COMBO!`, '#fbbf24', 1.25);
+                }
+            }
+
+            lastEvaluatedLength = typed.length;
+            renderCurrentLineUI(typed);
+            updateRealtimeStats(typed);
+        }
+
+        function handleTypingKeydown(event) {
+            if (event.isComposing || event.keyCode === 229) return;
+
+            const input = event.target;
+            const art = ARTICLES_PRESETS[currentArticleIndex];
+            const target = art.lines[currentLineIndex] || '';
+            const typed = input.value;
+
+            if (event.key === 'Enter' || (event.key === ' ' && typed === target)) {
+                if (typed.trim().length > 0 && typed.length >= target.length) {
+                    event.preventDefault();
+                    advanceLine();
+                }
+            }
+        }
+
+        function spawnLaserSweepOnCard() {
+            const card = document.getElementById('typingCard');
+            if (!card) return;
+            const beam = document.createElement('div');
+            beam.className = 'laser-beam';
+            card.appendChild(beam);
+            setTimeout(() => beam.remove(), 450);
+        }
+
+        function advanceLine() {
+            const art = ARTICLES_PRESETS[currentArticleIndex];
+            const target = art.lines[currentLineIndex] || '';
+            const input = document.getElementById('typingInput');
+            const typed = input ? input.value : '';
+
+            // Accumulate completed line strokes & errors
+            const states = evaluateLineCharacters(typed, target);
+            let lineCorrectStrokes = 0;
+            let lineErrors = Math.max(0, typed.length - target.length);
+
+            for (let i = 0; i < target.length; i++) {
+                if (states[i] === 'correct') {
+                    lineCorrectStrokes += getCharStrokes(target[i]);
+                } else {
+                    lineErrors++;
+                }
+            }
+
+            completedLinesStrokes += lineCorrectStrokes;
+            completedLinesErrors += lineErrors;
+
+            // Line clear visual & sound FX
+            soundFX.playLineClear();
+            triggerCardAnimation('animate-card-slam', 280);
+            spawnLaserSweepOnCard();
+
+            const card = document.getElementById('typingCard');
+            if (card) {
+                const rect = card.getBoundingClientRect();
+                const cx = rect.left + rect.width * 0.5;
+                const cy = rect.top + rect.height * 0.5;
+                arcadeFX.spawnSparks(cx, cy, 28, ['#38bdf8', '#fbbf24', '#34d399', '#f472b6'], 1.45);
+                arcadeFX.spawnShockwave(cx, cy, '#38bdf8', 180);
+                arcadeFX.spawnSlash(cx, cy, '#fbbf24');
+                arcadeFX.spawnFloatingText(cx, cy - 20, 'LINE CLEAR!', '#38bdf8', 1.35);
+            }
+
+            currentLineIndex++;
+            lastEvaluatedLength = 0;
+            lastPoppedIndex = -1;
+
+            if (currentLineIndex >= art.lines.length) {
+                finishChallenge();
+            } else {
+                if (input) input.value = '';
+                renderCurrentLineUI('');
+                updateRealtimeStats('');
+            }
+        }
+
+        /**
+         * Realtime Metrics & Score Calculation
+         */
+        function computeCurrentMetrics(currentTyped) {
+            const art = ARTICLES_PRESETS[currentArticleIndex];
+            const target = art.lines[currentLineIndex] || '';
+
+            let activeCorrectStrokes = 0;
+            let activeErrors = Math.max(0, currentTyped.length - target.length);
+            let activeTotalChecked = Math.min(currentTyped.length, target.length);
+
+            if (currentTyped.length > 0 && currentLineIndex < art.lines.length) {
+                const states = evaluateLineCharacters(currentTyped, target);
+                for (let i = 0; i < activeTotalChecked; i++) {
+                    if (states[i] === 'correct' || states[i] === 'composing') {
+                        activeCorrectStrokes += getCharStrokes(currentTyped[i]);
+                    } else {
+                        activeErrors++;
+                    }
+                }
+            }
+
+            const totalStrokes = completedLinesStrokes + activeCorrectStrokes;
+            const minutes = Math.max(elapsedSeconds / 60, 1 / 60);
+            const cpm = startTime ? Math.round(totalStrokes / minutes) : 0;
+
+            const completedCharsCount = art.lines
+                .slice(0, currentLineIndex)
+                .reduce((acc, l) => acc + l.length, 0);
+            const totalCheckedChars = completedCharsCount + Math.max(currentTyped.length, 0);
+            const totalErrors = completedLinesErrors + activeErrors;
+
+            let accuracy = 100;
+            if (totalCheckedChars > 0) {
+                const validChars = Math.max(0, totalCheckedChars - totalErrors);
+                accuracy = Math.round((validChars / totalCheckedChars) * 100);
+            }
+
+            const score = startTime
+                ? Math.max(0, Math.round(cpm * Math.pow(accuracy / 100, 1.5) * 10 + maxCombo * 4))
+                : 0;
+
+            const progressPct = Math.min(
+                100,
+                Math.round(((currentLineIndex + (target.length > 0 ? Math.min(1, currentTyped.length / target.length) : 0)) / art.lines.length) * 100)
+            );
+
+            return { cpm, accuracy, score, progressPct };
+        }
+
+        function updateRealtimeStats(currentTyped) {
+            const { cpm, accuracy, score, progressPct } = computeCurrentMetrics(currentTyped);
+            document.getElementById('statCurrentCPM').textContent = cpm.toLocaleString();
+            document.getElementById('statAccuracy').textContent = accuracy;
+            document.getElementById('statScore').textContent = score.toLocaleString();
+            document.getElementById('statProgress').textContent = `${progressPct}%`;
+            document.getElementById('statTime').textContent = formatTime(elapsedSeconds);
+        }
+
+        /**
+         * Challenge Completion & Leaderboard Registration
+         */
+        async function finishChallenge() {
+            stopTimer();
+            const input = document.getElementById('typingInput');
+            if (input) input.disabled = true;
+
+            const art = ARTICLES_PRESETS[currentArticleIndex];
+            const finalElapsed = startTime ? Math.max(1, (Date.now() - startTime) / 1000) : 1;
+            elapsedSeconds = finalElapsed;
+
+            const minutes = finalElapsed / 60;
+            const avgCPM = Math.round(completedLinesStrokes / minutes);
+
+            const totalArticleChars = art.lines.reduce((acc, l) => acc + l.length, 0);
+            const validChars = Math.max(0, totalArticleChars - completedLinesErrors);
+            const avgAccuracy = totalArticleChars > 0 ? Math.round((validChars / totalArticleChars) * 100) : 100;
+
+            const finalScore = Math.max(0, Math.round(avgCPM * Math.pow(avgAccuracy / 100, 1.5) * 10 + maxCombo * 4));
+
+            // Record into leaderboard (optimistic local update + cloud sync)
+            const recordKey = `${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+            const entry = {
+                id: recordKey,
+                clientRecordId: recordKey,
+                studentId: userStudentId,
+                nickname: userNickname,
+                articleTitle: art.title,
+                score: finalScore,
+                cpm: avgCPM,
+                accuracy: avgAccuracy,
+                timeStr: formatTime(finalElapsed),
+                createdAt: Date.now()
+            };
+
+            leaderboardData.push(entry);
+            leaderboardData.sort((a, b) => (b.score - a.score) || (b.cpm - a.cpm) || (a.createdAt - b.createdAt));
+            if (leaderboardData.length > 10) {
+                leaderboardData = leaderboardData.slice(0, 10);
+            }
+
+            renderLeaderboard();
+
+            // Determine rank
+            const rankIndex = leaderboardData.findIndex(item => item.clientRecordId === entry.clientRecordId);
+            const rankText = rankIndex !== -1
+                ? `현재 실시간 랭킹 ${rankIndex + 1}위 등록!`
+                : 'TOP 10 순위권 밖 기록 완료!';
+
+            // Populate Completion Modal
+            document.getElementById('finalStudentId').textContent = userStudentId;
+            document.getElementById('finalNickname').textContent = userNickname;
+            document.getElementById('completionArticleName').textContent = `「${art.title}」`;
+            document.getElementById('finalTotalScore').textContent = finalScore.toLocaleString();
+            document.getElementById('finalRankBadge').textContent = rankText;
+            document.getElementById('finalAvgCPM').textContent = avgCPM.toLocaleString();
+            document.getElementById('finalAccuracy').textContent = `${avgAccuracy}%`;
+            document.getElementById('finalTotalTime').textContent = formatTime(finalElapsed);
+
+            const modal = document.getElementById('completionModal');
+            modal.classList.remove('hidden');
+
+            soundFX.playVictoryFanfare();
+            confettiFX.start();
+
+            // Persist score to shared cloud leaderboard across all devices
+            await saveScoreToCloud(entry);
+        }
+
+        function confirmCompletionAndReset() {
+            confettiFX.stop();
+            const modal = document.getElementById('completionModal');
+            modal.classList.add('hidden');
+
+            // Clear inputs for next challenger
+            const idInput = document.getElementById('studentIdInput');
+            const nickInput = document.getElementById('nicknameInput');
+            if (idInput) idInput.value = '';
+            if (nickInput) nickInput.value = '';
+
+            goToStartScreen();
+        }
+
+        /**
+         * Leaderboard Renderer (Top 3 Podium + 4th~10th Full Table)
+         */
+        function renderLeaderboard() {
+            const podiumArea = document.getElementById('rankingPodiumArea');
+            const restWrapper = document.getElementById('rankingRestWrapper');
+            const tbody = document.getElementById('rankingTableBody');
+            const countBadge = document.getElementById('navRankCountBadge');
+            if (countBadge) {
+                countBadge.textContent = leaderboardData.length;
+            }
+            if (!podiumArea || !tbody) return;
+
+            if (leaderboardData.length === 0) {
+                podiumArea.innerHTML = `
+                    <div class="py-16 text-center text-slate-400 text-sm bg-slate-950/40 light:bg-slate-100/70 rounded-2xl border border-dashed border-slate-800 light:border-slate-300">
+                        <i class="fa-solid fa-crown text-3xl mb-3 block text-amber-400/70"></i>
+                        아직 시상대에 오른 도전자가 없습니다.<br>
+                        <span class="text-xs text-slate-500 mt-1 inline-block">타자왕 도전 탭에서 첫 번째 1위 기록을 세워보세요!</span>
+                    </div>
+                `;
+                if (restWrapper) restWrapper.classList.add('hidden');
+                tbody.innerHTML = '';
+                return;
+            }
+
+            // Build Podium Slots in visual order: 2nd (left), 1st (center), 3rd (right)
+            const podiumConfig = [
+                {
+                    rank: 2,
+                    data: leaderboardData[1] || null,
+                    orderClass: 'order-2 md:order-1',
+                    emptyHeight: 'min-h-[250px] md:min-h-[290px]',
+                    pedestalHeight: 'h-24 md:h-28',
+                    cardBorder: 'border-slate-300/55 bg-gradient-to-b from-slate-800/90 to-slate-900/95 light:from-slate-100 light:to-white shadow-xl',
+                    pedestalBg: 'bg-gradient-to-b from-slate-300/30 to-slate-500/15 border-t border-slate-300/45 text-slate-100 light:text-slate-800',
+                    badgeBg: 'bg-gradient-to-br from-slate-200 to-slate-400 text-slate-950 shadow-md',
+                    icon: 'fa-medal',
+                    label: '2ND PLACE'
+                },
+                {
+                    rank: 1,
+                    data: leaderboardData[0] || null,
+                    orderClass: 'order-1 md:order-2',
+                    emptyHeight: 'min-h-[290px] md:min-h-[345px]',
+                    pedestalHeight: 'h-32 md:h-40',
+                    cardBorder: 'border-amber-400/80 bg-gradient-to-b from-amber-500/25 via-slate-900/95 to-slate-950 light:from-amber-100/90 light:to-white shadow-2xl shadow-amber-500/20',
+                    pedestalBg: 'bg-gradient-to-b from-amber-400/40 to-orange-500/15 border-t border-amber-400/70 text-amber-300 light:text-amber-700',
+                    badgeBg: 'bg-gradient-to-br from-amber-300 via-amber-400 to-orange-500 text-slate-950 shadow-lg shadow-amber-500/40',
+                    icon: 'fa-crown',
+                    label: '1ST CHAMPION'
+                },
+                {
+                    rank: 3,
+                    data: leaderboardData[2] || null,
+                    orderClass: 'order-3',
+                    emptyHeight: 'min-h-[225px] md:min-h-[255px]',
+                    pedestalHeight: 'h-20 md:h-22',
+                    cardBorder: 'border-amber-700/55 bg-gradient-to-b from-amber-900/30 to-slate-900/95 light:from-orange-50 light:to-white shadow-xl',
+                    pedestalBg: 'bg-gradient-to-b from-amber-700/35 to-amber-900/15 border-t border-amber-600/45 text-amber-300 light:text-amber-800',
+                    badgeBg: 'bg-gradient-to-br from-amber-600 to-amber-800 text-amber-100 shadow-md',
+                    icon: 'fa-award',
+                    label: '3RD PLACE'
+                }
+            ];
+
+            const podiumHTML = podiumConfig.map(slot => {
+                if (!slot.data) {
+                    return `
+                        <div class="${slot.orderClass} flex flex-col justify-end">
+                            <div class="rounded-3xl border border-dashed border-slate-800 light:border-slate-300 bg-slate-950/35 light:bg-slate-100/50 p-6 flex flex-col items-center justify-center text-center ${slot.emptyHeight} opacity-70">
+                                <span class="w-11 h-11 rounded-full bg-slate-800 light:bg-slate-200 text-slate-400 flex items-center justify-center font-mono font-black text-base mb-3">${slot.rank}</span>
+                                <span class="text-sm font-bold text-slate-400">${slot.rank}위 자리 비어있음</span>
+                                <span class="text-xs text-slate-500 mt-1">도전하여 시상대 단상에 오르세요!</span>
+                            </div>
+                        </div>
+                    `;
+                }
+
+                const d = slot.data;
+                const isFirst = slot.rank === 1;
+                return `
+                    <div class="${slot.orderClass} flex flex-col justify-end">
+                        <div class="rounded-3xl border-2 ${slot.cardBorder} overflow-hidden flex flex-col justify-between transition-transform hover:-translate-y-1.5">
+                            <!-- Challenger Info Top -->
+                            <div class="p-6 sm:p-7 text-center space-y-3">
+                                <div class="flex items-center justify-center gap-2.5">
+                                    <span class="${isFirst ? 'w-11 h-11 text-lg' : 'w-9 h-9 text-base'} rounded-full ${slot.badgeBg} flex items-center justify-center font-black">
+                                        <i class="fa-solid ${slot.icon}"></i>
+                                    </span>
+                                    <span class="text-xs font-mono font-black tracking-widest text-slate-300 light:text-slate-600">${slot.label}</span>
+                                </div>
+
+                                <div class="pt-1">
+                                    <span class="inline-block font-mono text-xs sm:text-sm px-2.5 py-0.5 rounded-lg bg-blue-500/20 text-blue-300 light:text-blue-600 font-bold mb-1.5">
+                                        ${escapeHTML(d.studentId)}
+                                    </span>
+                                    <h3 class="${isFirst ? 'text-2xl sm:text-3xl' : 'text-xl sm:text-2xl'} font-black text-white light:text-slate-900 truncate">
+                                        ${escapeHTML(d.nickname)}
+                                    </h3>
+                                    <p class="text-xs sm:text-sm text-slate-400 font-serif truncate mt-1">${escapeHTML(d.articleTitle)}</p>
+                                </div>
+
+                                <div class="pt-1">
+                                    <span class="${isFirst ? 'text-4xl sm:text-5xl' : 'text-3xl sm:text-4xl'} font-black font-mono text-amber-400 light:text-amber-600">
+                                        ${d.score.toLocaleString()}
+                                    </span>
+                                    <span class="text-sm text-slate-400 font-bold ml-0.5">점</span>
+                                </div>
+                            </div>
+
+                            <!-- Tall Podium Pedestal Base -->
+                            <div class="${slot.pedestalBg} ${slot.pedestalHeight} px-5 py-3 flex flex-col items-center justify-center gap-1.5 text-xs sm:text-sm font-mono">
+                                <span class="font-black text-xl sm:text-2xl tracking-tight">${slot.rank}위</span>
+                                <div class="flex items-center gap-2 bg-slate-950/35 light:bg-white/60 px-3 py-1 rounded-full">
+                                    <span class="text-blue-300 light:text-blue-600 font-bold">${d.cpm}타</span>
+                                    <span class="opacity-40">/</span>
+                                    <span class="text-emerald-300 light:text-emerald-600 font-bold">${d.accuracy}%</span>
+                                    <span class="opacity-40">/</span>
+                                    <span class="text-cyan-300 light:text-cyan-600">${escapeHTML(d.timeStr)}</span>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+
+            podiumArea.innerHTML = `
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-5 sm:gap-6 items-end pt-3">
+                    ${podiumHTML}
+                </div>
+            `;
+
+            // Render Rank 4+ in the Full-Width Table Below
+            const restRows = leaderboardData.slice(3);
+            if (restRows.length === 0) {
+                if (restWrapper) restWrapper.classList.add('hidden');
+                tbody.innerHTML = '';
+                return;
+            }
+
+            if (restWrapper) restWrapper.classList.remove('hidden');
+
+            tbody.innerHTML = restRows.map((row, idx) => {
+                const rank = idx + 4;
+                return `
+                    <tr class="hover:bg-slate-800/45 light:hover:bg-slate-200/70 transition">
+                        <td class="py-3.5 pl-2">
+                            <span class="inline-flex items-center justify-center w-7 h-7 rounded-lg bg-slate-800/90 light:bg-slate-200 font-mono font-bold text-slate-300 light:text-slate-700 text-xs">
+                                ${rank}
+                            </span>
+                        </td>
+                        <td class="py-3.5">
+                            <div class="font-bold text-slate-100 light:text-slate-900 flex items-center gap-2">
+                                <span class="font-mono text-xs px-2 py-0.5 rounded bg-blue-500/15 text-blue-400">${escapeHTML(row.studentId)}</span>
+                                <span class="text-sm sm:text-base">${escapeHTML(row.nickname)}</span>
+                            </div>
+                            <div class="text-[11px] text-slate-400 md:hidden mt-0.5">${escapeHTML(row.articleTitle)}</div>
+                        </td>
+                        <td class="py-3.5 hidden md:table-cell text-xs text-slate-300 light:text-slate-600 font-serif">
+                            ${escapeHTML(row.articleTitle)}
+                        </td>
+                        <td class="py-3.5 text-right font-mono font-black text-base sm:text-lg text-amber-400 light:text-amber-600">
+                            ${row.score.toLocaleString()}<span class="text-xs font-normal text-slate-500 ml-0.5">점</span>
+                        </td>
+                        <td class="py-3.5 pr-2 text-right font-mono text-xs sm:text-sm">
+                            <span class="text-blue-400 light:text-blue-600 font-bold">${row.cpm}타</span>
+                            <span class="text-slate-500 mx-0.5">/</span>
+                            <span class="text-emerald-400 light:text-emerald-600 font-bold">${row.accuracy}%</span>
+                            <span class="text-slate-500 mx-0.5">/</span>
+                            <span class="text-cyan-400 light:text-cyan-600">${escapeHTML(row.timeStr)}</span>
+                        </td>
+                    </tr>
+                `;
+            }).join('');
+        }
+
+        /**
+         * Global Toggles (Sound & Dark/Light Theme)
+         */
+        function toggleSound() {
+            soundEnabled = !soundEnabled;
+            const icon = document.getElementById('soundIcon');
+            if (!icon) return;
+            if (soundEnabled) {
+                icon.className = 'fa-solid fa-volume-high text-blue-400';
+                soundFX.playKeyHit(5);
+            } else {
+                icon.className = 'fa-solid fa-volume-xmark text-slate-500';
+            }
+        }
+
+        function toggleTheme() {
+            const html = document.documentElement;
+            if (html.classList.contains('dark')) {
+                html.classList.remove('dark');
+                html.classList.add('light');
+            } else {
+                html.classList.remove('light');
+                html.classList.add('dark');
+            }
+        }
+
+        // Expose functions called by inline HTML event handlers
+        window.switchMainTab = switchMainTab;
+        window.goToStartScreen = goToStartScreen;
+        window.handleStartFormSubmit = handleStartFormSubmit;
+        window.goToSelectScreen = goToSelectScreen;
+        window.selectArticle = selectArticle;
+        window.resetPractice = resetPractice;
+        window.confirmCompletionAndReset = confirmCompletionAndReset;
+        window.toggleSound = toggleSound;
+        window.toggleTheme = toggleTheme;
+
+        /**
+         * Application Initialization
+         */
+        window.onload = function () {
+            arcadeFX.init();
+            renderArticleCards();
+            renderLeaderboard();
+            initCloudSync();
+
+            const typingInput = document.getElementById('typingInput');
+            if (typingInput) {
+                typingInput.addEventListener('compositionstart', () => {
+                    isComposingHangul = true;
+                });
+                typingInput.addEventListener('compositionend', (e) => {
+                    isComposingHangul = false;
+                    handleTypingInput(e);
+                });
+                typingInput.addEventListener('input', handleTypingInput);
+                typingInput.addEventListener('keydown', handleTypingKeydown);
+            }
+        };
+    </script>
+</body>
+</html>
